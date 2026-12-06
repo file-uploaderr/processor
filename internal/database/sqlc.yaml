@@ -1,0 +1,19 @@
+version: '2'
+sql:
+  - engine: 'postgresql'
+    queries: './queries'
+    schema: './migrations'
+    database:
+      uri: 'postgres://auction_app:uT%3A5n_%21E%23DF%23cZ-t6%23HIh%3CuC7Eol@file-upload-db.cd8cmm6ks70a.ap-south-1.rds.amazonaws.com:5432/auction_db?sslmode=require'
+    gen:
+      go:
+        package: 'fileblob'
+        out: 'fileblob'
+        sql_package: 'pgx/v5'
+        emit_pointers_for_null_types: true
+        overrides:
+          - db_type: 'uuid'
+            nullable: false
+            go_type:
+              import: 'github.com/google/uuid'
+              type: 'UUID'
