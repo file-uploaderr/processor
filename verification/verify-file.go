@@ -1,37 +1,51 @@
 package verification
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/file-uploaderr/processor/blobstore"
 	"github.com/file-uploaderr/processor/datastore"
 	"github.com/file-uploaderr/processor/internal/database/fileblob"
+	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
 )
 
-func FileWorkflow(ctx workflow.Context, file blobstore.FileObject) (*fileblob.VerifyMultipartFileUploadRow, error) {
-	ao := workflow.ActivityOptions{
-		StartToCloseTimeout: time.Second * 20,
+var maxRetryAttempts = &temporal.RetryPolicy{
+	MaximumAttempts: 6,
+}
+
+func FileWorkflow(ctx workflow.Context, file blobstore.FileObject) (*datastore.VerificationResult, error) {
+	verifyActivityOptions := workflow.ActivityOptions{
+		StartToCloseTimeout: time.Minute * 180,
+		RetryPolicy:         maxRetryAttempts,
 	}
 
-	ctx = workflow.WithActivityOptions(ctx, ao)
+	verifyCtx := workflow.WithActivityOptions(ctx, verifyActivityOptions)
 
 	var blobStore *blobstore.BlobStore
 	var isVerified bool
-	err := workflow.ExecuteActivity(ctx, blobStore.Verify, file).Get(ctx, &isVerified)
+	err := workflow.ExecuteActivity(verifyCtx, blobStore.Verify, file).Get(verifyCtx, &isVerified)
 	if err != nil {
 		return nil, err
 	}
 
 	if !isVerified {
-		return nil, fmt.Errorf("File %d cannot be verified", file.ID)
+		return &datastore.VerificationResult{
+			IsVerified: false,
+		}, nil
 	}
 	var dataStore *datastore.DBStore
-	var verifiedFileData *fileblob.VerifyMultipartFileUploadRow
-	err = workflow.ExecuteActivity(ctx, dataStore.MarkAsVerified, file.ID).Get(ctx, &verifiedFileData)
+	var verifiedFileData fileblob.VerifyMultipartFileUploadRow
+	markAsVerifiedActivityOptions := workflow.ActivityOptions{
+		StartToCloseTimeout: time.Second * 4,
+	}
+	markVerfiedCtx := workflow.WithActivityOptions(ctx, markAsVerifiedActivityOptions)
+	err = workflow.ExecuteActivity(markVerfiedCtx, dataStore.MarkAsVerified, file.ID).Get(markVerfiedCtx, &verifiedFileData)
 	if err != nil {
 		return nil, err
 	}
-	return verifiedFileData, nil
+	return &datastore.VerificationResult{
+		IsVerified:                   true,
+		VerifyMultipartFileUploadRow: &verifiedFileData,
+	}, nil
 }

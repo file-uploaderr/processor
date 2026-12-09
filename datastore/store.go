@@ -7,16 +7,15 @@ import (
 	"os"
 	"time"
 
-	"github.com/aws/aws-secretsmanager-caching-go/secretcache"
+	"github.com/aws/aws-secretsmanager-caching-go/v2/secretcache"
 	"github.com/file-uploaderr/processor/internal/database/fileblob"
 	"github.com/jackc/pgx/v5"
 )
 
-// todo manage secretCache when secret expires in the middle of running application
-var (
-	secretCache, _ = secretcache.New()
-	secretName     = os.Getenv("SECRET_NAME")
-)
+type VerificationResult struct {
+	*fileblob.VerifyMultipartFileUploadRow
+	IsVerified bool
+}
 
 type storedSecret struct {
 	Username string
@@ -35,8 +34,8 @@ func (db *DBStore) MarkAsVerified(ctx context.Context, blobID int64) (fileblob.V
 	return file, nil
 }
 
-func New() (DBStore, error) {
-	conn, err := createDBConnection()
+func New(dbCredentialsCache *secretcache.Cache) (DBStore, error) {
+	conn, err := createDBConnection(dbCredentialsCache)
 	if err != nil {
 		return DBStore{}, err
 	}
@@ -45,8 +44,8 @@ func New() (DBStore, error) {
 	}, nil
 }
 
-func createDBConnection() (*pgx.Conn, error) {
-	secretValue, err := secretCache.GetSecretString(secretName)
+func createDBConnection(dbCredentialsCache *secretcache.Cache) (*pgx.Conn, error) {
+	secretValue, err := dbCredentialsCache.GetSecretString(os.Getenv("SECRET_NAME"))
 	if err != nil {
 		return nil, err
 	}

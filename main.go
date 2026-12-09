@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/aws/aws-secretsmanager-caching-go/v2/secretcache"
 	"github.com/file-uploaderr/processor/blobstore"
 	"github.com/file-uploaderr/processor/datastore"
 	"github.com/file-uploaderr/processor/verification"
@@ -24,12 +25,17 @@ func maybeDie(err error, msg string, args ...any) {
 }
 
 func main() {
+	fmt.Println("In main.go before environment load")
 	err := godotenv.Load()
+	fmt.Println("in main.go after env load")
 	maybeDie(err, "No .env found, when using environment variables:%v", err)
 	blobStore, err := blobstore.New()
 	maybeDie(err, "Cannot create blob store:%v\n", err)
 
-	dbOperation, err := datastore.New()
+	// todo manage secretCache when secret expires in the middle of running application
+	secretCache, err := secretcache.New()
+	maybeDie(err, "Cannot obtain secret for db connection:%v", err)
+	dbOperation, err := datastore.New(secretCache)
 	maybeDie(err, "Cannot create database connection:%v\n", err)
 	c, err := client.Dial(client.Options{})
 	maybeDie(err, "Unable to connect to temporal:%v\n", err)
