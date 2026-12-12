@@ -18,6 +18,7 @@ func FileWorkflow(ctx workflow.Context, file blobstore.FileObject) (*datastore.V
 	verifyActivityOptions := workflow.ActivityOptions{
 		StartToCloseTimeout: time.Minute * 180,
 		RetryPolicy:         maxRetryAttempts,
+		HeartbeatTimeout:    3 * time.Second,
 	}
 
 	verifyCtx := workflow.WithActivityOptions(ctx, verifyActivityOptions)
@@ -38,6 +39,7 @@ func FileWorkflow(ctx workflow.Context, file blobstore.FileObject) (*datastore.V
 	var verifiedFileData fileblob.VerifyMultipartFileUploadRow
 	markAsVerifiedActivityOptions := workflow.ActivityOptions{
 		StartToCloseTimeout: time.Second * 4,
+		RetryPolicy:         maxRetryAttempts,
 	}
 	markVerfiedCtx := workflow.WithActivityOptions(ctx, markAsVerifiedActivityOptions)
 	err = workflow.ExecuteActivity(markVerfiedCtx, dataStore.MarkAsVerified, file.ID).Get(markVerfiedCtx, &verifiedFileData)
