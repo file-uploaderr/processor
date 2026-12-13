@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"os"
 	"strings"
@@ -47,7 +48,7 @@ func New() (BlobStore, error) {
 
 type verificationProgress struct {
 	Offset    int64
-	HashState []byte // sha256 internal state at Offset
+	HashState []byte
 	ETag      string
 }
 
@@ -62,16 +63,7 @@ func (b *BlobStore) Verify(ctx context.Context, file FileObject) (bool, error) {
 	var progress verificationProgress
 	if activity.HasHeartbeatDetails(ctx) {
 		if err := activity.GetHeartbeatDetails(ctx, &progress); err == nil && len(progress.HashState) > 0 {
-			if err := hash.(encoding.BinaryUnmarshaler).UnmarshalBinary(progress.HashState); err != nil {
-				hash = sha256.New()
-				progress = verificationProgress{}
-			}
-
-			objectInput.Range = aws.String(fmt.Sprintf("bytes=%d-", progress.Offset))
-
-			if progress.ETag != "" {
-				objectInput.IfMatch = &progress.ETag
-			}
+			hash = setupProgress(hash, &progress, objectInput)
 		}
 	}
 
@@ -131,4 +123,18 @@ func (b *BlobStore) Verify(ctx context.Context, file FileObject) (bool, error) {
 	sha256Hex := hex.EncodeToString(hash.Sum(nil))
 
 	return strings.EqualFold(sha256Hex, file.SHA256), nil
+}
+
+func setupProgress(createdHash hash.Hash, progress *verificationProgress, objectInput *s3.GetObjectInput) hash.Hash {
+	if err := createdHash.(encoding.BinaryUnmarshaler).UnmarshalBinary(progress.HashState); err != nil {
+		createdHash = sha256.New()
+		*progress = verificationProgress{}
+	}
+
+	objectInput.Range = aws.String(fmt.Sprintf("bytes=%d-", progress.Offset))
+
+	if progress.ETag != "" {
+		objectInput.IfMatch = &progress.ETag
+	}
+	return createdHash
 }
