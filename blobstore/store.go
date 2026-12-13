@@ -53,7 +53,6 @@ type verificationProgress struct {
 
 // todo add progress percentage of verification
 // todo get multiple object range request concurrently
-// todo add ongoing verification process cancellation
 func (b *BlobStore) Verify(ctx context.Context, file FileObject) (bool, error) {
 	hash := sha256.New()
 	objectInput := &s3.GetObjectInput{
@@ -78,7 +77,6 @@ func (b *BlobStore) Verify(ctx context.Context, file FileObject) (bool, error) {
 
 	objectReader, err := b.client.GetObject(ctx, objectInput)
 	if err != nil {
-		// todo Research why pointer error types here??? IMPORTANT!!!
 		var noKey *types.NoSuchKey
 		var noBucket *types.NoSuchBucket
 		if errors.As(err, &noKey) {
@@ -121,6 +119,12 @@ func (b *BlobStore) Verify(ctx context.Context, file FileObject) (bool, error) {
 				break
 			}
 			return false, fmt.Errorf("error while reading object:%v", readErr)
+		}
+
+		select {
+		case <-ctx.Done():
+			return false, ctx.Err()
+		default:
 		}
 
 	}
