@@ -69,21 +69,7 @@ func (b *BlobStore) Verify(ctx context.Context, file FileObject) (bool, error) {
 
 	objectReader, err := b.client.GetObject(ctx, objectInput)
 	if err != nil {
-		var noKey *types.NoSuchKey
-		var noBucket *types.NoSuchBucket
-		if errors.As(err, &noKey) {
-			return false, temporal.NewNonRetryableApplicationError(fmt.Sprintf("object %s not found", file.ObjectKey), "ObjectNotFound", err)
-		}
-
-		if errors.As(err, &noBucket) {
-			return false, temporal.NewNonRetryableApplicationError(fmt.Sprintf("bucket %s not found", b.bucketName), "BucketNotFound", err)
-		}
-		var apiErr smithy.APIError
-		if progress.Offset > 0 && errors.As(err, &apiErr) && apiErr.ErrorCode() == "InvalidRange" {
-			sha256Hex := hex.EncodeToString(hash.Sum(nil))
-			return strings.EqualFold(sha256Hex, file.SHA256), nil
-		}
-		return false, fmt.Errorf("cannot get object from source:%v", err)
+		return createObjectReaderErr(objectErrInput{err: err, progressOffset: progress.Offset, h: hash, bucketName: b.bucketName, FileObject: file})
 	}
 	defer objectReader.Body.Close()
 
@@ -137,4 +123,30 @@ func setupProgress(createdHash hash.Hash, progress *verificationProgress, object
 		objectInput.IfMatch = &progress.ETag
 	}
 	return createdHash
+}
+
+type objectErrInput struct {
+	err            error
+	progressOffset int64
+	h              hash.Hash
+	FileObject
+	bucketName string
+}
+
+func createObjectReaderErr(objectErr objectErrInput) (bool, error) {
+	var noKey *types.NoSuchKey
+	var noBucket *types.NoSuchBucket
+	if errors.As(objectErr.err, &noKey) {
+		return false, temporal.NewNonRetryableApplicationError(fmt.Sprintf("object %s not found", objectErr.ObjectKey), "ObjectNotFound", objectErr.err)
+	}
+
+	if errors.As(objectErr.err, &noBucket) {
+		return false, temporal.NewNonRetryableApplicationError(fmt.Sprintf("bucket %s not found", objectErr.bucketName), "BucketNotFound", objectErr.err)
+	}
+	var apiErr smithy.APIError
+	if objectErr.progressOffset > 0 && errors.As(objectErr.err, &apiErr) && apiErr.ErrorCode() == "InvalidRange" {
+		sha256Hex := hex.EncodeToString(objectErr.h.Sum(nil))
+		return strings.EqualFold(sha256Hex, objectErr.SHA256), nil
+	}
+	return false, fmt.Errorf("cannot get object from source:%v", objectErr.err)
 }
