@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"hash"
 	"io"
-	"os"
 	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -41,7 +40,7 @@ func New(ctx context.Context, bucketName string) (BlobStore, error) {
 	fmt.Println(s3Client)
 	return BlobStore{
 		client:     s3Client,
-		bucketName: os.Getenv("BUCKET_NAME"),
+		bucketName: bucketName,
 	}, nil
 }
 
