@@ -32,8 +32,7 @@ type FileObject struct {
 	SHA256    string
 }
 
-func New() (BlobStore, error) {
-	ctx := context.Background()
+func New(ctx context.Context, bucketName string) (BlobStore, error) {
 	sdkConfig, err := config.LoadDefaultConfig(ctx)
 	if err != nil {
 		return BlobStore{}, err
